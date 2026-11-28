@@ -94,16 +94,34 @@ export function useReviewQueue(
   })
 }
 
+export type DiagnosisImageSize = 'thumb' | 'full'
+
+export function diagnosisImageQueryKey(
+  id: string,
+  size: DiagnosisImageSize = 'full',
+) {
+  return [...diagnosesKey, id, 'image', size] as const
+}
+
+export async function fetchDiagnosisImage(
+  id: string,
+  size: DiagnosisImageSize = 'full',
+) {
+  const { data } = await api.get<Blob>(`/diagnoses/${id}/image`, {
+    params: size === 'thumb' ? { size } : undefined,
+    responseType: 'blob',
+  })
+  return data
+}
+
 // Фото — с заголовком авторизации, поэтому не ссылкой в <img>, а файлом
-export function useDiagnosisImage(id: string) {
+export function useDiagnosisImage(
+  id: string,
+  size: DiagnosisImageSize = 'full',
+) {
   return useQuery({
-    queryKey: [...diagnosesKey, id, 'image'],
-    queryFn: async () => {
-      const { data } = await api.get<Blob>(`/diagnoses/${id}/image`, {
-        responseType: 'blob',
-      })
-      return data
-    },
+    queryKey: diagnosisImageQueryKey(id, size),
+    queryFn: () => fetchDiagnosisImage(id, size),
     staleTime: Infinity,
   })
 }

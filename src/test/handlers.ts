@@ -220,11 +220,16 @@ export const handlers = [
   http.get('/api/v1/diagnoses', () =>
     HttpResponse.json({ items: [], total: 0, page: 1, size: 12, pages: 0 }),
   ),
-  http.get('/api/v1/diagnoses/:id/image', () =>
-    HttpResponse.arrayBuffer(new Uint8Array([255, 216, 255]).buffer, {
+  http.get('/api/v1/diagnoses/:id/image', ({ request }) => {
+    const url = new URL(request.url)
+    const size = url.searchParams.get('size')
+    if (size !== null && size !== 'thumb' && size !== 'full') {
+      return HttpResponse.json({ detail: 'Неверный размер' }, { status: 400 })
+    }
+    return HttpResponse.arrayBuffer(new Uint8Array([255, 216, 255]).buffer, {
       headers: { 'Content-Type': 'image/jpeg' },
-    }),
-  ),
+    })
+  }),
   http.get('/api/v1/ai/models/classifier', () =>
     HttpResponse.json({
       name: 'efficientnet_b0',
