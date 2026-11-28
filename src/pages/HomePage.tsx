@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useNavItems } from '@/app/navigation'
+import { LazyMount } from '@/components/atoms/LazyMount'
 import { PrintButton } from '@/components/molecules/PrintButton'
 import { AlertsSummary } from '@/components/organisms/AlertsSummary'
 import { FarmOverview } from '@/components/organisms/FarmOverview'
@@ -92,7 +93,9 @@ export function HomePage() {
         {/* Схема и график — для экрана: печатная версия главной — только сводка */}
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] print:hidden">
           <FarmMiniMap />
-          <NdviSeason />
+          <LazyMount minHeight={320}>
+            <NdviSeason />
+          </LazyMount>
         </div>
         <div className="flex justify-end pt-2 print:hidden">
           <PrintButton />

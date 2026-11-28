@@ -233,6 +233,114 @@ describe('DiagnosisCard', () => {
     )
   })
 
+  it('карточка запрашивает миниатюру, а PDF — полное фото без параметра size', async () => {
+    const requestedSizes: (string | null)[] = []
+    server.use(
+      http.get('/api/v1/diagnoses/:id/image', ({ request }) => {
+        const url = new URL(request.url)
+        requestedSizes.push(url.searchParams.get('size'))
+        return HttpResponse.arrayBuffer(
+          new Uint8Array([255, 216, 255]).buffer,
+          { headers: { 'Content-Type': 'image/jpeg' } },
+        )
+      }),
+    )
+    const pdf = new Blob(['%PDF'], { type: 'application/pdf' })
+    vi.spyOn(report, 'diagnosisPdf').mockResolvedValue(pdf)
+    vi.spyOn(mapImage, 'saveBlob').mockImplementation(() => {})
+
+    renderWithQueryClient(<DiagnosisCard record={record('r-thumb-check')} />)
+
+    await screen.findByRole('img')
+    expect(requestedSizes).toEqual(['thumb'])
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Скачать карточку проверки в PDF' }),
+    )
+
+    await waitFor(() => {
+      expect(requestedSizes).toEqual(['thumb', null])
+    })
+  })
+
+  it('при «Поделиться» также запрашивается полное фото без параметра size', async () => {
+    const requestedSizes: (string | null)[] = []
+    server.use(
+      http.get('/api/v1/diagnoses/:id/image', ({ request }) => {
+        const url = new URL(request.url)
+        requestedSizes.push(url.searchParams.get('size'))
+        return HttpResponse.arrayBuffer(
+          new Uint8Array([255, 216, 255]).buffer,
+          { headers: { 'Content-Type': 'image/jpeg' } },
+        )
+      }),
+    )
+    const pdf = new Blob(['%PDF'], { type: 'application/pdf' })
+    vi.spyOn(report, 'diagnosisPdf').mockResolvedValue(pdf)
+    vi.spyOn(sharing, 'share').mockResolvedValue('shared')
+
+    renderWithQueryClient(<DiagnosisCard record={record('r-share-full')} />)
+
+    await screen.findByRole('img')
+    expect(requestedSizes).toEqual(['thumb'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Поделиться' }))
+
+    await waitFor(() => {
+      expect(requestedSizes).toEqual(['thumb', null])
+    })
+  })
+
+  it('ошибка загрузки полного фото для PDF выводит сообщение', async () => {
+    server.use(
+      http.get('/api/v1/diagnoses/:id/image', ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.get('size') === 'thumb') {
+          return HttpResponse.arrayBuffer(
+            new Uint8Array([255, 216, 255]).buffer,
+            { headers: { 'Content-Type': 'image/jpeg' } },
+          )
+        }
+        return HttpResponse.json({ detail: 'fail' }, { status: 500 })
+      }),
+    )
+    renderWithQueryClient(<DiagnosisCard record={record('r-pdf-fail')} />)
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Скачать карточку проверки в PDF',
+      }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось сохранить карточку',
+    )
+  })
+
+  it('ошибка загрузки полного фото для «Поделиться» выводит сообщение', async () => {
+    server.use(
+      http.get('/api/v1/diagnoses/:id/image', ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.get('size') === 'thumb') {
+          return HttpResponse.arrayBuffer(
+            new Uint8Array([255, 216, 255]).buffer,
+            { headers: { 'Content-Type': 'image/jpeg' } },
+          )
+        }
+        return HttpResponse.json({ detail: 'fail' }, { status: 500 })
+      }),
+    )
+    renderWithQueryClient(<DiagnosisCard record={record('r-share-fail')} />)
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Поделиться' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось поделиться проверкой',
+    )
+  })
+
   it('кнопка заключения — только агроному', async () => {
     renderWithQueryClient(<DiagnosisCard record={record('r-8')} />)
     await screen.findByRole('img')

@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import {
+  diagnosisImageQueryKey,
+  fetchDiagnosisImage,
   useDeleteDiagnosis,
   useDiagnosisImage,
   type DiagnosisRecord,
@@ -10,7 +13,7 @@ import { Button } from '@/components/atoms/Button'
 import { DownloadButton } from '@/components/molecules/DownloadButton'
 import { ReviewDialog } from '@/components/organisms/ReviewDialog'
 import { cn } from '@/lib/cn'
-import { useDiagnosisExport } from '@/lib/useDiagnosisExport'
+import { useDiagnosisExport, type ExportAction } from '@/lib/useDiagnosisExport'
 import { useObjectUrl } from '@/lib/useObjectUrl'
 
 type DiagnosisCardProps = {
@@ -20,12 +23,37 @@ type DiagnosisCardProps = {
 // Проверка в галерее истории (pr-045): фото, диагноз, участок и дата
 export function DiagnosisCard({ record }: DiagnosisCardProps) {
   const { t, i18n } = useTranslation()
-  const image = useDiagnosisImage(record.id)
+  const queryClient = useQueryClient()
+  const image = useDiagnosisImage(record.id, 'thumb')
   const photoUrl = useObjectUrl(image.data)
   const remove = useDeleteDiagnosis()
   const [isConfirming, setIsConfirming] = useState(false)
   const [isReviewing, setIsReviewing] = useState(false)
+  const [photoError, setPhotoError] = useState<ExportAction | null>(null)
+  const [fetchingPhoto, setFetchingPhoto] = useState<ExportAction | null>(null)
   const { busy, failed, isCopied, run } = useDiagnosisExport(record)
+
+  const handleExport = async (action: ExportAction) => {
+    setFetchingPhoto(action)
+    setPhotoError(null)
+    try {
+      const fullPhoto = await queryClient.fetchQuery({
+        queryKey: diagnosisImageQueryKey(record.id, 'full'),
+        queryFn: () => fetchDiagnosisImage(record.id, 'full'),
+        staleTime: Infinity,
+      })
+      await run(action, fullPhoto)
+    } catch {
+      setPhotoError(action)
+    } finally {
+      setFetchingPhoto(null)
+    }
+  }
+
+  const exportFailed = failed ?? photoError
+  const isBusy = (action: ExportAction) =>
+    busy === action || fetchingPhoto === action
+  const isAnyBusy = busy !== null || fetchingPhoto !== null
   // Заключение дают агроном и администратор (pr-044)
   const { data: me } = useMe()
   const canReview = me?.role === 'agronomist' || me?.role === 'admin'
@@ -135,10 +163,10 @@ export function DiagnosisCard({ record }: DiagnosisCardProps) {
                     variant="secondary"
                     aria-label={t('report.save')}
                     className="px-2.5"
-                    isLoading={busy === 'pdf'}
-                    failed={failed === 'pdf'}
-                    disabled={busy !== null}
-                    onClick={() => void run('pdf', photo)}
+                    isLoading={isBusy('pdf')}
+                    failed={exportFailed === 'pdf'}
+                    disabled={isAnyBusy}
+                    onClick={() => void handleExport('pdf')}
                   >
                     {/* На телефоне карточка узкая: подпись прячется, значок
                         и название для диктора остаются, кнопки помещаются в строку */}
@@ -149,9 +177,9 @@ export function DiagnosisCard({ record }: DiagnosisCardProps) {
                     variant="secondary"
                     title={t('share.open')}
                     className="px-2.5"
-                    isLoading={busy === 'share'}
-                    disabled={busy !== null}
-                    onClick={() => void run('share', photo)}
+                    isLoading={isBusy('share')}
+                    disabled={isAnyBusy}
+                    onClick={() => void handleExport('share')}
                   >
                     <svg
                       viewBox="0 0 24 24"
@@ -201,9 +229,9 @@ export function DiagnosisCard({ record }: DiagnosisCardProps) {
             {t('history.deleteFailed')}
           </p>
         )}
-        {failed && (
+        {exportFailed && (
           <p role="alert" className="text-xs text-danger">
-            {t(failed === 'pdf' ? 'report.failed' : 'share.failed')}
+            {t(exportFailed === 'pdf' ? 'report.failed' : 'share.failed')}
           </p>
         )}
         <p role="status" className="text-xs text-accent empty:hidden">
