@@ -71,6 +71,8 @@ export function TrackControl() {
     const { geolocation } = navigator
     const watch = geolocation.watchPosition(
       ({ coords, timestamp }) => {
+        // Сигнал вернулся: сообщение о кратковременной потере больше не верно
+        setError(null)
         const next = {
           lng: coords.longitude,
           lat: coords.latitude,
