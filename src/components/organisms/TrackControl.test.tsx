@@ -162,6 +162,10 @@ describe('TrackControl', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Геопозиция на этом устройстве недоступна',
     )
+
+    // Сигнал вернулся — сообщение о потере исчезает, запись идёт дальше
+    gps.move(0)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('без геолокации в браузере запись не начинается', async () => {
